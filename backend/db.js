@@ -1,12 +1,12 @@
-import Database from "better-sqlite3";
+import Database from "./sqlite.js";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { config } from "./config.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const db = new Database(path.join(__dirname, "volunteer.db"));
+const db = new Database(config.dbPath);
 db.pragma("foreign_keys = ON");
 
 db.exec(`
@@ -84,71 +84,56 @@ db.exec(`
   );
 `);
 
-// Auto-seed from root db.json on first run so frontend pages have data immediately
-const eventCount = db.prepare("SELECT COUNT(*) as count FROM events").get().count;
-const dbJsonPath = path.resolve(__dirname, "..", "db.json");
+// --- Migration: link registrations to the logged-in user ---
+// Databases created before this change have no user_id column, so add it.
+const registrationColumns = db.prepare("PRAGMA table_info(registrations)").all().map((c) => c.name);
+if (!registrationColumns.includes("user_id")) {
+  db.exec("ALTER TABLE registrations ADD COLUMN user_id INTEGER REFERENCES users(id)");
+  db.exec(`
+    UPDATE registrations
+    SET user_id = (SELECT id FROM users WHERE LOWER(users.email) = LOWER(registrations.email))
+  `);
+}
 
-if (eventCount === 0 && fs.existsSync(dbJsonPath)) {
-  const seed = JSON.parse(fs.readFileSync(dbJsonPath, "utf-8"));
+// Indexes for the queries the pages run most often
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_shifts_event ON shifts(event_id);
+  CREATE INDEX IF NOT EXISTS idx_registrations_event ON registrations(event_id);
+  CREATE INDEX IF NOT EXISTS idx_registrations_shift ON registrations(shift_id);
+  CREATE INDEX IF NOT EXISTS idx_registrations_user ON registrations(user_id);
+  CREATE INDEX IF NOT EXISTS idx_attendances_volunteer ON attendances(volunteer_id);
+`);
+
+// --- Seed events and shifts on first run so the pages have data immediately ---
+const eventCount = db.prepare("SELECT COUNT(*) AS count FROM events").get().count;
+const seedPath = path.join(__dirname, "data", "seed.json");
+
+if (eventCount === 0 && fs.existsSync(seedPath)) {
+  const seed = JSON.parse(fs.readFileSync(seedPath, "utf-8"));
 
   const insertEvent = db.prepare(`
-    INSERT INTO events (id, title, description, location, category, date, start_date, end_date, image, capacity, places_left, points, status, organizer_id)
+    INSERT INTO events (id, title, description, location, category, date, start_date, end_date,
+                        image, capacity, places_left, points, status, organizer_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', 1)
   `);
-
-  for (const ev of seed.events || []) {
-    insertEvent.run(
-      ev.id,
-      ev.title,
-      ev.description || "",
-      ev.location,
-      ev.category,
-      ev.date,
-      ev.date,
-      ev.date,
-      ev.image || "",
-      ev.capacity ?? 30,
-      ev.places_left ?? ev.capacity ?? 30,
-      ev.points ?? 5
-    );
-  }
-
   const insertShift = db.prepare(`
     INSERT INTO shifts (id, event_id, title, role, start_time, end_time, capacity, points_per_hour)
     VALUES (?, ?, ?, ?, ?, ?, ?, 10)
   `);
 
-  for (const sh of seed.shifts || []) {
-    insertShift.run(
-      sh.id,
-      sh.event_id,
-      sh.role,
-      sh.role,
-      sh.start_time,
-      sh.end_time,
-      sh.capacity ?? 10
-    );
-  }
-
-  const insertReg = db.prepare(`
-    INSERT INTO registrations (id, full_name, email, event, event_id, shift_id, participation_type, status, message, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  for (const reg of seed.registrations || []) {
-    insertReg.run(
-      reg.id,
-      reg.full_name,
-      reg.email,
-      reg.event || null,
-      reg.event_id || null,
-      reg.shift_id || null,
-      reg.participation_type || "volunteer",
-      reg.status || "Pending",
-      reg.message || "",
-      reg.created_at || new Date().toISOString()
-    );
-  }
+  const seedAll = db.transaction(() => {
+    for (const ev of seed.events || []) {
+      insertEvent.run(
+        ev.id, ev.title, ev.description || "", ev.location, ev.category,
+        ev.date, ev.date, ev.date, ev.image || "",
+        ev.capacity ?? 30, ev.capacity ?? 30, ev.points ?? 5
+      );
+    }
+    for (const sh of seed.shifts || []) {
+      insertShift.run(sh.id, sh.event_id, sh.role, sh.role, sh.start_time, sh.end_time, sh.capacity ?? 10);
+    }
+  });
+  seedAll();
 }
 
 export default db;

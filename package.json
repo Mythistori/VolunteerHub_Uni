@@ -1,27 +1,18 @@
 {
   "name": "volunteerhub_uni",
   "version": "1.0.0",
-  "description": "",
-  "main": "script1.js",
+  "private": true,
+  "description": "Volunteer Hub: SDU events and volunteering. Frontend in frontend/, API in backend/.",
   "scripts": {
-    "start": "json-server --watch db.json --port 3000"
+    "setup": "npm --prefix backend install",
+    "start": "npm --prefix backend start",
+    "dev": "npm --prefix backend run dev",
+    "seed": "npm --prefix backend run seed",
+    "test": "npm --prefix backend test"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Mythistori/VolunteerHub_Uni.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/Mythistori/VolunteerHub_Uni/issues"
-  },
-  "homepage": "https://github.com/Mythistori/VolunteerHub_Uni#readme",
-  "dependencies": {
-    "argon2": "^0.45.2",
-    "express": "^5.3.0",
-    "json-server": "^0.17.4",
-    "jsonwebtoken": "^9.0.3"
-  }
+  "license": "ISC"
 }

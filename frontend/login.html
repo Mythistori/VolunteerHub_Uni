@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log in | Volunteer Hub</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js" defer></script>
+    <script src="js/login.js" defer></script>
+</head>
+<body>
+    <header id="top">
+        <p><strong>Volunteer Hub</strong></p>
+        <p>SDU events and volunteering opportunities</p>
+
+        <nav>
+            <ul>
+                <li><a href="index.html">Home</a></li>
+                <li><a href="index.html#events">Events</a></li>
+                <li><a href="profile.html">My profile</a></li>
+                <li id="nav-auth" class="nav-auth"></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main class="auth-page">
+        <section class="auth-card">
+            <div class="auth-tabs" role="tablist">
+                <button type="button" role="tab" id="tab-login" class="auth-tab active" aria-selected="true">Log in</button>
+                <button type="button" role="tab" id="tab-register" class="auth-tab" aria-selected="false">Create account</button>
+            </div>
+
+            <form id="login-form" novalidate>
+                <h1>Welcome back</h1>
+
+                <p>
+                    <label for="login-email">Email address:</label>
+                    <input type="email" id="login-email" name="email" autocomplete="email" required>
+                </p>
+
+                <p>
+                    <label for="login-password">Password:</label>
+                    <input type="password" id="login-password" name="password" autocomplete="current-password" required>
+                </p>
+
+                <button type="submit">Log in</button>
+            </form>
+
+            <form id="register-form" hidden novalidate>
+                <h1>Create an account</h1>
+
+                <p>
+                    <label for="register-name">Full name:</label>
+                    <input type="text" id="register-name" name="name" autocomplete="name" maxlength="100" required>
+                </p>
+
+                <p>
+                    <label for="register-email">Email address:</label>
+                    <input type="email" id="register-email" name="email" autocomplete="email" required>
+                </p>
+
+                <p>
+                    <label for="register-password">Password (at least 8 characters):</label>
+                    <input type="password" id="register-password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+                </p>
+
+                <button type="submit">Create account</button>
+            </form>
+
+            <p id="auth-status" class="form-status" role="status"></p>
+        </section>
+    </main>
+
+    <footer>
+        <p>Volunteer Hub - Web Programming Fundamentals student project.</p>
+        <p>This is a student prototype, not an official SDU service.</p>
+        <p><a href="#top">Back to top</a></p>
+    </footer>
+</body>
+</html>

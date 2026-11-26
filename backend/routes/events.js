@@ -1,70 +1,116 @@
 import express from "express";
 import db from "../db.js";
-import { attachUserContext, isEventOwnerOrAdmin } from "../middleware/authInterface.js";
+import { requireAuth, requireRole, isEventOwnerOrAdmin } from "../middleware/auth.js";
 
 const router = express.Router();
 
-// --- EVENT CRUD BACKEND ---
-router.post("/", attachUserContext, (req, res) => {
-  if (!["organizer", "admin"].includes(req.user.role)) {
-    return res.status(403).json({ detail: "Only organizers or admins can create events" });
-  }
+// places_left is calculated from active registrations, so it is always up to date
+const EVENT_SELECT = `
+  SELECT e.id, e.title, e.description, e.location, e.category, e.date, e.start_date, e.end_date,
+         e.image, e.capacity, e.points, e.status, e.organizer_id,
+         MAX(e.capacity - (
+           SELECT COUNT(*) FROM registrations r
+           WHERE r.event_id = e.id AND r.status != 'Rejected'
+         ), 0) AS places_left
+  FROM events e
+`;
 
-  const { title, description, location, category, start_date, end_date } = req.body;
-  if (!title || !location || !category || !start_date || !end_date) {
-    return res.status(422).json({ detail: "Missing required event fields" });
+function getEvent(id) {
+  return db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(id);
+}
+
+function isPositiveInt(value, max) {
+  return Number.isInteger(value) && value >= 0 && value <= max;
+}
+
+// Returns an error message or null
+function validateEventFields(body, { partial }) {
+  const required = ["title", "location", "category", "start_date", "end_date"];
+  for (const field of required) {
+    const value = body[field];
+    if (value === undefined && partial) continue;
+    if (typeof value !== "string" || value.trim() === "" || value.length > 200) {
+      return `${field} is required (up to 200 characters).`;
+    }
   }
+  if (body.capacity !== undefined && !isPositiveInt(body.capacity, 10000)) {
+    return "capacity must be a whole number from 0 to 10000.";
+  }
+  if (body.points !== undefined && !isPositiveInt(body.points, 100)) {
+    return "points must be a whole number from 0 to 100.";
+  }
+  return null;
+}
+
+// --- EVENT CRUD ---
+router.post("/", requireAuth, requireRole("organizer", "admin"), (req, res) => {
+  const body = req.body || {};
+  const error = validateEventFields(body, { partial: false });
+  if (error) return res.status(422).json({ detail: error });
+
+  const { title, description = "", location, category, start_date, end_date,
+          image = "", capacity = 30, points = 5 } = body;
 
   const info = db
     .prepare(
-      `INSERT INTO events (title, description, location, category, start_date, end_date, organizer_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO events (title, description, location, category, date, start_date, end_date,
+                           image, capacity, places_left, points, organizer_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(title, description || "", location, category, start_date, end_date, req.user.id);
+    .run(title, description, location, category, start_date.slice(0, 10), start_date, end_date,
+         image, capacity, capacity, points, req.user.id);
 
-  const event = db.prepare("SELECT * FROM events WHERE id = ?").get(info.lastInsertRowid);
-  res.status(201).json(event);
+  res.status(201).json(getEvent(info.lastInsertRowid));
 });
 
 router.get("/", (req, res) => {
   const { category, status } = req.query;
-  let query = "SELECT * FROM events WHERE 1=1";
+  let query = `${EVENT_SELECT} WHERE 1=1`;
   const params = [];
 
   if (category) {
-    query += " AND category = ?";
+    query += " AND e.category = ?";
     params.push(category);
   }
   if (status) {
-    query += " AND status = ?";
+    query += " AND e.status = ?";
     params.push(status);
   }
 
-  res.json(db.prepare(query).all(...params));
+  res.json(db.prepare(`${query} ORDER BY e.start_date`).all(...params));
 });
 
 router.get("/:id", (req, res) => {
-  const event = db.prepare("SELECT * FROM events WHERE id = ?").get(req.params.id);
+  const event = getEvent(req.params.id);
   if (!event) return res.status(404).json({ detail: "Event not found" });
   res.json(event);
 });
 
-router.patch("/:id", attachUserContext, (req, res) => {
-  const event = db.prepare("SELECT * FROM events WHERE id = ?").get(req.params.id);
+router.patch("/:id", requireAuth, (req, res) => {
+  const event = getEvent(req.params.id);
   if (!event) return res.status(404).json({ detail: "Event not found" });
   if (!isEventOwnerOrAdmin(event, req.user)) {
     return res.status(403).json({ detail: "Forbidden" });
   }
 
-  const allowed = ["title", "description", "location", "category", "start_date", "end_date", "status"];
+  const body = req.body || {};
+  const error = validateEventFields(body, { partial: true });
+  if (error) return res.status(422).json({ detail: error });
+
+  const allowed = ["title", "description", "location", "category", "start_date", "end_date",
+                   "status", "image", "capacity", "points"];
   const updates = [];
   const values = [];
 
   for (const key of allowed) {
-    if (req.body[key] !== undefined) {
+    if (body[key] !== undefined) {
       updates.push(`${key} = ?`);
-      values.push(req.body[key]);
+      values.push(body[key]);
     }
+  }
+  if (body.start_date !== undefined) {
+    updates.push("date = ?");
+    values.push(body.start_date.slice(0, 10));
   }
 
   if (updates.length > 0) {
@@ -72,11 +118,11 @@ router.patch("/:id", attachUserContext, (req, res) => {
     db.prepare(`UPDATE events SET ${updates.join(", ")} WHERE id = ?`).run(...values);
   }
 
-  res.json(db.prepare("SELECT * FROM events WHERE id = ?").get(req.params.id));
+  res.json(getEvent(req.params.id));
 });
 
-router.delete("/:id", attachUserContext, (req, res) => {
-  const event = db.prepare("SELECT * FROM events WHERE id = ?").get(req.params.id);
+router.delete("/:id", requireAuth, (req, res) => {
+  const event = getEvent(req.params.id);
   if (!event) return res.status(404).json({ detail: "Event not found" });
   if (!isEventOwnerOrAdmin(event, req.user)) {
     return res.status(403).json({ detail: "Forbidden" });
@@ -86,41 +132,47 @@ router.delete("/:id", attachUserContext, (req, res) => {
   res.status(204).send();
 });
 
-// --- SHIFT MANAGEMENT BACKEND ---
-router.post("/:eventId/shifts", attachUserContext, (req, res) => {
-  const event = db.prepare("SELECT * FROM events WHERE id = ?").get(req.params.eventId);
+// --- SHIFT MANAGEMENT ---
+router.post("/:eventId/shifts", requireAuth, (req, res) => {
+  const event = getEvent(req.params.eventId);
   if (!event) return res.status(404).json({ detail: "Event not found" });
   if (!isEventOwnerOrAdmin(event, req.user)) {
     return res.status(403).json({ detail: "Forbidden" });
   }
 
-  const { title, start_time, end_time, capacity = 10, points_per_hour = 10 } = req.body;
+  const { title, start_time, end_time, capacity = 10, points_per_hour = 10 } = req.body || {};
   if (!title || !start_time || !end_time) {
     return res.status(422).json({ detail: "Missing required shift fields" });
+  }
+  if (new Date(end_time) <= new Date(start_time)) {
+    return res.status(422).json({ detail: "end_time must be after start_time" });
+  }
+  if (!isPositiveInt(capacity, 1000)) {
+    return res.status(422).json({ detail: "capacity must be a whole number from 0 to 1000." });
   }
 
   const info = db
     .prepare(
-      `INSERT INTO shifts (event_id, title, start_time, end_time, capacity, points_per_hour)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO shifts (event_id, title, role, start_time, end_time, capacity, points_per_hour)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(req.params.eventId, title, start_time, end_time, capacity, points_per_hour);
+    .run(req.params.eventId, title, title, start_time, end_time, capacity, points_per_hour);
 
   res.status(201).json(db.prepare("SELECT * FROM shifts WHERE id = ?").get(info.lastInsertRowid));
 });
 
 router.get("/:eventId/shifts", (req, res) => {
-  const event = db.prepare("SELECT * FROM events WHERE id = ?").get(req.params.eventId);
+  const event = getEvent(req.params.eventId);
   if (!event) return res.status(404).json({ detail: "Event not found" });
 
   res.json(db.prepare("SELECT * FROM shifts WHERE event_id = ?").all(req.params.eventId));
 });
 
-router.patch("/shifts/:shiftId", attachUserContext, (req, res) => {
+router.patch("/shifts/:shiftId", requireAuth, (req, res) => {
   const shift = db.prepare("SELECT * FROM shifts WHERE id = ?").get(req.params.shiftId);
   if (!shift) return res.status(404).json({ detail: "Shift not found" });
 
-  const event = db.prepare("SELECT * FROM events WHERE id = ?").get(shift.event_id);
+  const event = getEvent(shift.event_id);
   if (!isEventOwnerOrAdmin(event, req.user)) {
     return res.status(403).json({ detail: "Forbidden" });
   }
@@ -130,10 +182,14 @@ router.patch("/shifts/:shiftId", attachUserContext, (req, res) => {
   const values = [];
 
   for (const key of allowed) {
-    if (req.body[key] !== undefined) {
+    if (req.body?.[key] !== undefined) {
       updates.push(`${key} = ?`);
       values.push(req.body[key]);
     }
+  }
+  if (req.body?.title !== undefined) {
+    updates.push("role = ?");
+    values.push(req.body.title);
   }
 
   if (updates.length > 0) {
@@ -144,11 +200,11 @@ router.patch("/shifts/:shiftId", attachUserContext, (req, res) => {
   res.json(db.prepare("SELECT * FROM shifts WHERE id = ?").get(req.params.shiftId));
 });
 
-router.delete("/shifts/:shiftId", attachUserContext, (req, res) => {
+router.delete("/shifts/:shiftId", requireAuth, (req, res) => {
   const shift = db.prepare("SELECT * FROM shifts WHERE id = ?").get(req.params.shiftId);
   if (!shift) return res.status(404).json({ detail: "Shift not found" });
 
-  const event = db.prepare("SELECT * FROM events WHERE id = ?").get(shift.event_id);
+  const event = getEvent(shift.event_id);
   if (!isEventOwnerOrAdmin(event, req.user)) {
     return res.status(403).json({ detail: "Forbidden" });
   }

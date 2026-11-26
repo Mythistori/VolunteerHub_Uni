@@ -1,17 +1,21 @@
 {
-  "name": "backend",
+  "name": "volunteerhub-backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "private": true,
+  "description": "Volunteer Hub API: Express, SQLite (built into Node.js), Argon2 and JWT",
   "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node scripts/seedDemo.js",
+    "test": "node --test"
+  },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
+    "argon2": "^0.45.2",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3"

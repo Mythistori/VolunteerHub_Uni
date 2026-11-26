@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="description" content="Volunteer Hub is a student project for discovering SDU events and volunteering opportunities.">
+    <title>Volunteer Hub | SDU Events and Volunteering</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js" defer></script>
+    <script src="js/main.js" defer></script>
+</head>
+<body>
+    <header id="top">
+        <p><strong>Volunteer Hub</strong></p>
+        <p>SDU events and volunteering opportunities</p>
+
+        <nav>
+            <ul>
+                <li><a href="#events">Events</a></li>
+                <li><a href="#volunteering">Volunteering</a></li>
+                <li><a href="#about">About</a></li>
+                <li><a href="profile.html">My profile</a></li>
+                <li id="nav-auth" class="nav-auth"></li>
+            </ul>
+        </nav>
+    </header>
+    <main>
+        <section id="about">
+            <h1>Discover events. Make a difference.</h1>
+            <p>
+                Volunteer Hub helps SDU students, guests discover campus events
+                and join them as participants or volunteers.
+            </p>
+            <a href="#events">Explore events</a>
+       </section>
+       <section id="events">
+        <h2>Explore events</h2>
+        <p>Find an event, check available places and see how many Social GPA points you can earn.</p>
+
+        <div class="events-toolbar">
+            <label for="event-search" class="visually-hidden">Search events</label>
+            <input
+            type="search"
+            id="event-search"
+            placeholder="Search by name or location..."
+            autocomplete="off"
+            >
+
+            <div id="category-filters" class="category-filters" role="group" aria-label="Filter by category">
+                <button type="button" class="filter-btn active" data-category="All">All</button>
+            </div>
+        </div>
+
+        <p id="events-status" class="events-status">Loading events...</p>
+
+        <div id="events-list" class="events-grid"></div>
+       </section>
+
+       <section id="volunteering">
+        <h2>Volunteering opportunities</h2>
+        <p>Explore sample volunteer roles and their responsibilities.</p>
+
+        <table>
+            <caption>Volunteer roles by event</caption>
+
+            <thead>
+                <tr>
+                    <th scope="col">Events</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Responsibilities</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                <tr>
+                    <th scope="row">
+                        <a href="events.html?id=1">Campus Charity Fair</a>
+                    </th>
+                    <td>Guest Support</td>
+                    <td>Welcome visitors and help them find activities.</td>
+                </tr>
+
+                <tr>
+                    <th scope="row">
+                        <a href="events.html?id=2">Student Tech Meetup</a>
+                    </th>
+                    <td>Registration Desk</td>
+                    <td>Welcome participants and check the attendance list.</td>
+                </tr>
+            </tbody>
+        </table>
+       </section>
+       
+       <section id="how-it-works">
+        <h2>How it works</h2>
+
+        <ol>
+            <li>Create an account and log in.</li>
+            <li>Browse events and open the details of the one you like.</li>
+            <li>Join as a participant, or choose a volunteer shift and apply.</li>
+            <li>Follow your applications, hours and Social GPA points in My profile.</li>
+        </ol>
+
+        <p>
+            Organizers review volunteer applications and record attendance.
+            Accepted shifts you attended add hours and points to your profile.
+        </p>
+       </section>
+
+       <section id="registration">
+        <h2>Join an event as a participant</h2>
+        <p>Want to volunteer instead? Open an event with <strong>Details</strong> and choose a shift.</p>
+
+        <!-- Shown when nobody is logged in -->
+        <p id="registration-login" class="login-prompt" hidden>
+            <a class="btn" id="registration-login-link" href="login.html">Log in to register</a>
+            <span class="muted">You need an account so we know who is coming.</span>
+        </p>
+
+        <form id="registration-form" hidden>
+            <fieldset>
+                <legend>Join an event</legend>
+
+                <p class="muted" id="registration-user"></p>
+
+                <p>
+                    <label for="event">Choose an event:</label>
+                    <select id="event" name="event" required>
+                        <option value="">Select an event</option>
+                    </select>
+                </p>
+
+                <p>
+                    <label for="message">Message to the organizer (optional):</label>
+                    <textarea id="message" name="message" rows="4" maxlength="500"></textarea>
+                </p>
+
+                <button type="submit">Register</button>
+                <p id="registration-status" class="form-status" role="status"></p>
+            </fieldset>
+        </form>
+       </section>
+    </main>
+    
+    <footer>
+        <p>Volunteer Hub - Web Programming Fundamentals student project.</p>
+        <p>This is a student prototype, not an official SDU service.</p>
+        <p><a href="#top">Back to top</a></p>
+    </footer>
+</body>
+</html>

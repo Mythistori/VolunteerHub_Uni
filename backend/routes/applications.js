@@ -1,10 +1,10 @@
 import express from "express";
 import db from "../db.js";
-import { attachUserContext, isEventOwnerOrAdmin } from "../middleware/authInterface.js";
+import { requireAuth, isEventOwnerOrAdmin } from "../middleware/auth.js";
 
 const router = express.Router();
 
-router.get("/shifts/:shiftId/applications", attachUserContext, (req, res) => {
+router.get("/shifts/:shiftId/applications", requireAuth, (req, res) => {
   const shift = db.prepare("SELECT * FROM shifts WHERE id = ?").get(req.params.shiftId);
   if (!shift) return res.status(404).json({ detail: "Shift not found" });
 
@@ -17,8 +17,8 @@ router.get("/shifts/:shiftId/applications", attachUserContext, (req, res) => {
   res.json(apps);
 });
 
-router.patch("/applications/:id/review", attachUserContext, (req, res) => {
-  const { status } = req.body;
+router.patch("/applications/:id/review", requireAuth, (req, res) => {
+  const { status } = req.body || {};
   if (!["approved", "rejected"].includes(status)) {
     return res.status(422).json({ detail: "Status must be 'approved' or 'rejected'" });
   }

@@ -3,27 +3,30 @@ const express = require("express");
 
 const { prepareRegistration, verifyPassword } = require("./auth.cjs");
 
-
-
-function createAuthRouter(createUser, findUserByEmail) {
-    const router = express.Router();
-    const jwtSecret = process.env.JWT_SECRET;
+// createUser(user) -> public user, or null when the email is taken
+// findUserByEmail(email) -> user row with password_hash, or null
+// findUserById(id) -> public user (id, name, email, role), or null
+function createAuthRouter({ createUser, findUserByEmail, findUserById, jwtSecret, expiresIn = "1h" }) {
     if (!jwtSecret) {
-    throw new Error("JWT_SECRET is required.");
+        throw new Error("JWT_SECRET is required.");
     }
+
+    const router = express.Router();
+
     router.post("/register", async (req, res, next) => {
         try {
             const { name, email, password } = req.body || {};
             const result = await prepareRegistration(name, email, password);
 
             if (result.error) {
-                return res.status(400).json({ error: result.error });
+                // 422: the request body failed validation (Lecture 11, slide 25)
+                return res.status(422).json({ detail: result.error });
             }
 
             const user = await createUser(result.user);
 
             if (user === null) {
-                return res.status(409).json({ error: "Email is already registered." });
+                return res.status(409).json({ detail: "Email is already registered." });
             }
 
             return res.status(201).json({
@@ -36,49 +39,61 @@ function createAuthRouter(createUser, findUserByEmail) {
             next(error);
         }
     });
+
     router.post("/login", async (req, res, next) => {
         try {
             const { email, password } = req.body || {};
 
             if (typeof email !== "string" || typeof password !== "string") {
-                return res.status(400).json({ error: "Enter your email and password." });
+                return res.status(422).json({ detail: "Enter your email and password." });
             }
 
             const user = await findUserByEmail(email.trim().toLowerCase());
 
+            // Same message for a wrong email and a wrong password
             if (!user || !(await verifyPassword(user.password_hash, password))) {
-                return res.status(401).json({ error: "Invalid email or password." });
+                return res.status(401).json({ detail: "Invalid email or password." });
             }
 
-            const token = jwt.sign({}, jwtSecret, {
+            const accessToken = jwt.sign({}, jwtSecret, {
                 algorithm: "HS256",
                 subject: String(user.id),
-                expiresIn: "1h"
+                expiresIn
             });
-            return res.json({ token });
 
+            return res.json({ access_token: accessToken, token_type: "bearer" });
         } catch (error) {
             next(error);
         }
     });
-    router.get("/me", (req, res) => {
+
+    // Who am I? Used by the frontend after login
+    router.get("/me", async (req, res, next) => {
         const authorization = req.get("Authorization") || "";
         if (!authorization.startsWith("Bearer ")) {
-            return res.status(401).json({ error: "Token is required." });
+            res.set("WWW-Authenticate", "Bearer");
+            return res.status(401).json({ detail: "Token is required." });
         }
+
+        let payload;
         try {
-            const token = authorization.slice(7);
-            const payload = jwt.verify(token, jwtSecret, {
-                algorithms: ["HS256"]
-            });
-            return res.json({ userId: payload.sub });
+            payload = jwt.verify(authorization.slice(7), jwtSecret, { algorithms: ["HS256"] });
+        } catch {
+            res.set("WWW-Authenticate", "Bearer");
+            return res.status(401).json({ detail: "Invalid or expired token." });
         }
-        catch {
-            return res.status(401).json({ error: "Invalid or expired token." });
+
+        try {
+            const user = await findUserById(Number(payload.sub));
+            if (!user) {
+                return res.status(401).json({ detail: "User no longer exists." });
+            }
+            return res.json(user);
+        } catch (error) {
+            next(error);
         }
     });
-    
-    
+
     return router;
 }
 

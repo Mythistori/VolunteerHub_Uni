@@ -1,14 +1,10 @@
 import express from "express";
 import db from "../db.js";
-import { attachUserContext } from "../middleware/authInterface.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
 const router = express.Router();
 
-router.get("/dashboard", attachUserContext, (req, res) => {
-  if (req.user.role !== "admin") {
-    return res.status(403).json({ detail: "Admin role required" });
-  }
-
+router.get("/dashboard", requireAuth, requireRole("admin"), (req, res) => {
   const totalEvents = db.prepare("SELECT COUNT(*) as c FROM events").get().c;
   const activeEvents = db.prepare("SELECT COUNT(*) as c FROM events WHERE status = 'published'").get().c;
   const totalShifts = db.prepare("SELECT COUNT(*) as c FROM shifts").get().c;

@@ -1,17 +1,28 @@
 import express from "express";
 import db from "../db.js";
-import { attachUserContext, isEventOwnerOrAdmin } from "../middleware/authInterface.js";
+import { requireAuth, isEventOwnerOrAdmin } from "../middleware/auth.js";
 
 const router = express.Router();
 
-function calculatePoints(hoursLogged, pointsPerHour) {
-  return Math.round(hoursLogged * pointsPerHour);
+// Social GPA points come from the event and are given once per event,
+// even if the student worked several shifts of the same event.
+function pointsForAttendance(application, event) {
+  const alreadyRewarded = db.prepare(`
+    SELECT COUNT(*) AS c
+    FROM attendances at
+    JOIN applications ap ON ap.id = at.application_id
+    JOIN shifts s ON s.id = ap.shift_id
+    WHERE at.volunteer_id = ? AND s.event_id = ? AND at.points_awarded > 0 AND at.application_id != ?
+  `).get(application.volunteer_id, event.id, application.id).c;
+
+  return alreadyRewarded > 0 ? 0 : event.points;
 }
 
-// Record check-in, hours logged, and calculated points for an approved application
-router.post("/applications/:applicationId/attendance", attachUserContext, (req, res) => {
-  const { checked_in = true, hours_logged = 0 } = req.body;
-  if (hours_logged < 0 || hours_logged > 24) {
+// Record check-in and hours for an approved application (organizer of the event or admin)
+router.post("/applications/:applicationId/attendance", requireAuth, (req, res) => {
+  const { checked_in = true, hours_logged = 0 } = req.body || {};
+  const hours = Number(hours_logged);
+  if (!Number.isFinite(hours) || hours < 0 || hours > 24) {
     return res.status(422).json({ detail: "hours_logged must be between 0 and 24" });
   }
 
@@ -30,31 +41,29 @@ router.post("/applications/:applicationId/attendance", attachUserContext, (req, 
     return res.status(403).json({ detail: "Forbidden" });
   }
 
-  const finalHours = checked_in ? Number(hours_logged) : 0;
-  const pointsAwarded = checked_in ? calculatePoints(finalHours, shift.points_per_hour) : 0;
+  const finalHours = checked_in ? hours : 0;
+  const pointsAwarded = checked_in ? pointsForAttendance(application, event) : 0;
 
-  const existing = db
-    .prepare("SELECT * FROM attendances WHERE application_id = ?")
-    .get(application.id);
-
-  if (!existing) {
-    db.prepare(
-      `INSERT INTO attendances (application_id, volunteer_id, checked_in, hours_logged, points_awarded)
-       VALUES (?, ?, ?, ?, ?)`
-    ).run(application.id, application.volunteer_id, checked_in ? 1 : 0, finalHours, pointsAwarded);
-  } else {
-    db.prepare(
-      `UPDATE attendances
-       SET checked_in = ?, hours_logged = ?, points_awarded = ?, recorded_at = CURRENT_TIMESTAMP
-       WHERE application_id = ?`
-    ).run(checked_in ? 1 : 0, finalHours, pointsAwarded, application.id);
-  }
+  db.prepare(`
+    INSERT INTO attendances (application_id, volunteer_id, checked_in, hours_logged, points_awarded)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(application_id) DO UPDATE SET
+      checked_in = excluded.checked_in,
+      hours_logged = excluded.hours_logged,
+      points_awarded = excluded.points_awarded,
+      recorded_at = CURRENT_TIMESTAMP
+  `).run(application.id, application.volunteer_id, checked_in ? 1 : 0, finalHours, pointsAwarded);
 
   res.json(db.prepare("SELECT * FROM attendances WHERE application_id = ?").get(application.id));
 });
 
-// Query calculated hours & points for any volunteer_id
-router.get("/volunteers/:volunteerId/points", (req, res) => {
+// Hours and points of a volunteer: the volunteer themselves, an organizer or an admin
+router.get("/volunteers/:volunteerId/points", requireAuth, (req, res) => {
+  const volunteerId = Number(req.params.volunteerId);
+  if (volunteerId !== req.user.id && !["organizer", "admin"].includes(req.user.role)) {
+    return res.status(403).json({ detail: "You can view only your own points." });
+  }
+
   const stats = db
     .prepare(
       `SELECT
@@ -64,10 +73,10 @@ router.get("/volunteers/:volunteerId/points", (req, res) => {
        FROM attendances
        WHERE volunteer_id = ?`
     )
-    .get(req.params.volunteerId);
+    .get(volunteerId);
 
   res.json({
-    volunteer_id: Number(req.params.volunteerId),
+    volunteer_id: volunteerId,
     total_hours: Number(stats.total_hours.toFixed(2)),
     total_points: stats.total_points,
     shifts_attended: stats.shifts_attended,
