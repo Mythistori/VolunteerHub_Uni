@@ -573,8 +573,69 @@ button:disabled {
 
 .status-pending   { background-color: #fff3d6; color: #9a6a00; }
 .status-accepted  { background-color: #e1f3e7; color: #2d7a48; }
+.status-confirmed { background-color: #e1f3e7; color: #2d7a48; }
 .status-rejected  { background-color: #fbe3e6; color: #b23345; }
 .status-completed { background-color: #e8f1fb; color: #173b67; }
+
+.profile-action-btn {
+    margin-left: auto;
+}
+
+/* ORGANIZER & ADMIN MANAGE PAGE */
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.manage-toolbar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.manage-toolbar select {
+    flex: 1;
+    min-width: 220px;
+    margin-top: 0;
+}
+
+.action-group {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.btn-small {
+    padding: 6px 12px;
+    font-size: 13px;
+}
+
+.btn-success {
+    background-color: #2d7a48;
+}
+
+.btn-success:hover {
+    background-color: #225e37;
+}
+
+.btn-danger {
+    background-color: #c43d4e;
+}
+
+.btn-danger:hover {
+    background-color: #9e2e3c;
+}
+
+.hours-input {
+    width: 72px;
+    padding: 6px 8px;
+    margin-top: 0;
+}
 
 .history-list {
     list-style: none;

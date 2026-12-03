@@ -33,8 +33,21 @@ function validateEventFields(body, { partial }) {
       return `${field} is required (up to 200 characters).`;
     }
   }
-  if (body.capacity !== undefined && !isPositiveInt(body.capacity, 10000)) {
-    return "capacity must be a whole number from 0 to 10000.";
+  if (body.start_date !== undefined && isNaN(new Date(body.start_date))) {
+    return "start_date must be a valid date.";
+  }
+  if (body.end_date !== undefined && isNaN(new Date(body.end_date))) {
+    return "end_date must be a valid date.";
+  }
+  if (body.start_date !== undefined && body.end_date !== undefined &&
+      new Date(body.end_date) < new Date(body.start_date)) {
+    return "end_date cannot be earlier than start_date.";
+  }
+  if (body.status !== undefined && !["published", "draft", "cancelled"].includes(body.status)) {
+    return "status must be 'published', 'draft', or 'cancelled'.";
+  }
+  if (body.capacity !== undefined && (!isPositiveInt(body.capacity, 10000) || body.capacity < 1)) {
+    return "capacity must be a whole number from 1 to 10000.";
   }
   if (body.points !== undefined && !isPositiveInt(body.points, 100)) {
     return "points must be a whole number from 0 to 100.";
@@ -72,9 +85,11 @@ router.get("/", (req, res) => {
     query += " AND e.category = ?";
     params.push(category);
   }
-  if (status) {
+  if (status && status !== "all") {
     query += " AND e.status = ?";
     params.push(status);
+  } else if (!status) {
+    query += " AND e.status = 'published'";
   }
 
   res.json(db.prepare(`${query} ORDER BY e.start_date`).all(...params));
@@ -96,6 +111,12 @@ router.patch("/:id", requireAuth, (req, res) => {
   const body = req.body || {};
   const error = validateEventFields(body, { partial: true });
   if (error) return res.status(422).json({ detail: error });
+
+  const nextStart = body.start_date ?? event.start_date;
+  const nextEnd = body.end_date ?? event.end_date;
+  if (new Date(nextEnd) < new Date(nextStart)) {
+    return res.status(422).json({ detail: "end_date cannot be earlier than start_date." });
+  }
 
   const allowed = ["title", "description", "location", "category", "start_date", "end_date",
                    "status", "image", "capacity", "points"];
@@ -128,7 +149,10 @@ router.delete("/:id", requireAuth, (req, res) => {
     return res.status(403).json({ detail: "Forbidden" });
   }
 
-  db.prepare("DELETE FROM events WHERE id = ?").run(req.params.id);
+  db.transaction(() => {
+    db.prepare("DELETE FROM registrations WHERE event_id = ?").run(req.params.id);
+    db.prepare("DELETE FROM events WHERE id = ?").run(req.params.id);
+  })();
   res.status(204).send();
 });
 
@@ -141,22 +165,23 @@ router.post("/:eventId/shifts", requireAuth, (req, res) => {
   }
 
   const { title, start_time, end_time, capacity = 10, points_per_hour = 10 } = req.body || {};
-  if (!title || !start_time || !end_time) {
+  if (!title || typeof title !== "string" || title.trim() === "" || !start_time || !end_time) {
     return res.status(422).json({ detail: "Missing required shift fields" });
   }
-  if (new Date(end_time) <= new Date(start_time)) {
+  if (isNaN(new Date(start_time)) || isNaN(new Date(end_time)) || new Date(end_time) <= new Date(start_time)) {
     return res.status(422).json({ detail: "end_time must be after start_time" });
   }
-  if (!isPositiveInt(capacity, 1000)) {
-    return res.status(422).json({ detail: "capacity must be a whole number from 0 to 1000." });
+  if (!isPositiveInt(capacity, 1000) || capacity < 1) {
+    return res.status(422).json({ detail: "capacity must be a whole number from 1 to 1000." });
   }
 
+  const cleanTitle = title.trim();
   const info = db
     .prepare(
       `INSERT INTO shifts (event_id, title, role, start_time, end_time, capacity, points_per_hour)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(req.params.eventId, title, title, start_time, end_time, capacity, points_per_hour);
+    .run(req.params.eventId, cleanTitle, cleanTitle, start_time, end_time, capacity, points_per_hour);
 
   res.status(201).json(db.prepare("SELECT * FROM shifts WHERE id = ?").get(info.lastInsertRowid));
 });
@@ -177,19 +202,36 @@ router.patch("/shifts/:shiftId", requireAuth, (req, res) => {
     return res.status(403).json({ detail: "Forbidden" });
   }
 
+  const body = req.body || {};
+  if (body.title !== undefined && (typeof body.title !== "string" || body.title.trim() === "" || body.title.length > 200)) {
+    return res.status(422).json({ detail: "Shift title is required (up to 200 characters)." });
+  }
+  if (body.capacity !== undefined && (!isPositiveInt(body.capacity, 1000) || body.capacity < 1)) {
+    return res.status(422).json({ detail: "capacity must be a whole number from 1 to 1000." });
+  }
+  if (body.points_per_hour !== undefined && !isPositiveInt(body.points_per_hour, 100)) {
+    return res.status(422).json({ detail: "points_per_hour must be a whole number from 0 to 100." });
+  }
+
+  const nextStart = body.start_time ?? shift.start_time;
+  const nextEnd = body.end_time ?? shift.end_time;
+  if (isNaN(new Date(nextStart)) || isNaN(new Date(nextEnd)) || new Date(nextEnd) <= new Date(nextStart)) {
+    return res.status(422).json({ detail: "end_time must be after start_time" });
+  }
+
   const allowed = ["title", "start_time", "end_time", "capacity", "points_per_hour"];
   const updates = [];
   const values = [];
 
   for (const key of allowed) {
-    if (req.body?.[key] !== undefined) {
+    if (body[key] !== undefined) {
       updates.push(`${key} = ?`);
-      values.push(req.body[key]);
+      values.push(key === "title" ? body.title.trim() : body[key]);
     }
   }
-  if (req.body?.title !== undefined) {
+  if (body.title !== undefined) {
     updates.push("role = ?");
-    values.push(req.body.title);
+    values.push(body.title.trim());
   }
 
   if (updates.length > 0) {
@@ -209,7 +251,10 @@ router.delete("/shifts/:shiftId", requireAuth, (req, res) => {
     return res.status(403).json({ detail: "Forbidden" });
   }
 
-  db.prepare("DELETE FROM shifts WHERE id = ?").run(req.params.shiftId);
+  db.transaction(() => {
+    db.prepare("DELETE FROM registrations WHERE shift_id = ?").run(req.params.shiftId);
+    db.prepare("DELETE FROM shifts WHERE id = ?").run(req.params.shiftId);
+  })();
   res.status(204).send();
 });
 

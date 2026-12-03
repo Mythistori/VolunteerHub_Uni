@@ -10,6 +10,7 @@ const shiftList = document.getElementById("shift-list");
 const applyForm = document.getElementById("apply-form");
 const applyDetails = document.getElementById("apply-details");
 const applyStatus = document.getElementById("apply-status");
+const unavailableMsg = document.getElementById("shifts-unavailable-msg");
 
 let currentEvent = null;
 let shifts = [];
@@ -60,6 +61,7 @@ async function reloadShifts() {
     await loadMyApplications();
     renderPlaces();
     renderShifts();
+    setupApplyForm();
 }
 
 function renderPlaces() {
@@ -153,6 +155,11 @@ function renderShifts() {
     });
 }
 
+function hasOpenShift() {
+    const now = new Date();
+    return shifts.some((s) => s.places_left > 0 && new Date(s.end_time) >= now && !myShiftStatus.has(s.id));
+}
+
 function setupApplyForm() {
     if (shifts.length === 0) return;
 
@@ -160,9 +167,18 @@ function setupApplyForm() {
         document.getElementById("apply-login-link").href = loginUrl();
         document.getElementById("apply-login").hidden = false;
         applyDetails.hidden = true;
+        unavailableMsg.hidden = true;
         return;
     }
 
+    if (!hasOpenShift()) {
+        applyDetails.hidden = true;
+        unavailableMsg.textContent = "No open shifts left for you to apply on this event.";
+        unavailableMsg.hidden = false;
+        return;
+    }
+
+    unavailableMsg.hidden = true;
     document.getElementById("apply-user").textContent =
         "Applying as " + user.name + " (" + user.email + ")";
     applyDetails.hidden = false;
@@ -174,12 +190,18 @@ applyForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const button = applyForm.querySelector("button[type=submit]");
     const formData = new FormData(applyForm);
+    const chosenShift = formData.get("shift_id");
+
+    if (!chosenShift) {
+        showStatus("Please select an available shift.", "error");
+        return;
+    }
 
     await withButtonDisabled(button, async () => {
         try {
             await apiSend("POST", "/registrations", {
                 event_id: eventId,
-                shift_id: Number(formData.get("shift_id")),
+                shift_id: Number(chosenShift),
                 participation_type: "volunteer",
                 message: formData.get("message").trim()
             });

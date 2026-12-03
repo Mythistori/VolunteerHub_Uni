@@ -71,6 +71,7 @@ db.exec(`
 
   CREATE TABLE IF NOT EXISTS registrations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
     full_name TEXT NOT NULL,
     email TEXT NOT NULL,
     event TEXT,
@@ -80,7 +81,9 @@ db.exec(`
     participation_type TEXT DEFAULT 'volunteer',
     status TEXT DEFAULT 'Pending',
     message TEXT DEFAULT '',
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+    FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE CASCADE
   );
 `);
 

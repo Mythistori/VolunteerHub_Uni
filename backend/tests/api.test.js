@@ -151,6 +151,92 @@ test("organizer review changes the status the student sees", async () => {
   assert.equal(mine.data[0].status, "Accepted");
 });
 
+test("participant registration is Confirmed immediately and can be cancelled", async () => {
+  const student = await registerAndLogin("participant1@sdu.edu.kz");
+
+  const joined = await api("/registrations", {
+    method: "POST",
+    token: student,
+    body: { event_id: 2, participation_type: "participant", message: "See you there!" }
+  });
+  assert.equal(joined.status, 201);
+  assert.equal(joined.data.status, "Confirmed");
+
+  const cancelled = await api(`/registrations/${joined.data.id}`, { method: "DELETE", token: student });
+  assert.equal(cancelled.status, 204);
+});
+
+test("organizer CRUD, shift validation, attendance logging, and cascade delete", async () => {
+  const organizer = await registerAndLogin("org_flow@sdu.edu.kz", "organizer");
+  const volunteer = await registerAndLogin("vol_flow@sdu.edu.kz");
+
+  // Invalid end_date < start_date is rejected with 422
+  const badDate = await api("/events", {
+    method: "POST",
+    token: organizer,
+    body: { title: "Bad Event", location: "Hall", category: "Charity", start_date: "2027-02-10", end_date: "2027-02-01" }
+  });
+  assert.equal(badDate.status, 422);
+
+  // Create event + shift
+  const ev = await api("/events", {
+    method: "POST",
+    token: organizer,
+    body: { title: "Spring Book Drive", location: "Library", category: "Education", start_date: "2027-03-10", end_date: "2027-03-10", capacity: 20, points: 5 }
+  });
+  assert.equal(ev.status, 201);
+
+  const myEvents = await api("/me/events", { token: organizer });
+  assert.equal(myEvents.status, 200);
+  assert.ok(myEvents.data.some((e) => e.id === ev.data.id));
+
+  const shift = await api(`/events/${ev.data.id}/shifts`, {
+    method: "POST",
+    token: organizer,
+    body: { title: "Book Sorting", start_time: "2027-03-10T10:00", end_time: "2027-03-10T13:00", capacity: 5 }
+  });
+  assert.equal(shift.status, 201);
+
+  // Invalid shift PATCH is rejected with 422
+  const badPatch = await api(`/events/shifts/${shift.data.id}`, {
+    method: "PATCH",
+    token: organizer,
+    body: { capacity: -3 }
+  });
+  assert.equal(badPatch.status, 422);
+
+  // Volunteer applies -> Organizer approves -> Organizer logs attendance
+  const reg = await api("/registrations", {
+    method: "POST",
+    token: volunteer,
+    body: { event_id: ev.data.id, shift_id: shift.data.id }
+  });
+  assert.equal(reg.status, 201);
+
+  const review = await api(`/applications/${reg.data.application_id}/review`, {
+    method: "PATCH",
+    token: organizer,
+    body: { status: "approved" }
+  });
+  assert.equal(review.status, 200);
+
+  const att = await api(`/applications/${reg.data.application_id}/attendance`, {
+    method: "POST",
+    token: organizer,
+    body: { checked_in: true, hours_logged: 3 }
+  });
+  assert.equal(att.status, 200);
+  assert.equal(att.data.points_awarded, 5);
+
+  const listForOrg = await api(`/registrations?event_id=${ev.data.id}`, { token: organizer });
+  assert.equal(listForOrg.status, 200);
+  assert.equal(listForOrg.data[0].checked_in, 1);
+
+  // Deleting event cleans up registrations too
+  const del = await api(`/events/${ev.data.id}`, { method: "DELETE", token: organizer });
+  assert.equal(del.status, 204);
+});
+
 // --- Only the frontend folder is public ---
 test("database, secrets and backend code are not served", async () => {
   for (const path of ["/backend/volunteer.db", "/backend/.env", "/.env", "/backend/config.js", "/package.json"]) {
@@ -159,4 +245,6 @@ test("database, secrets and backend code are not served", async () => {
   }
   const page = await fetch(baseUrl + "/");
   assert.equal(page.status, 200);
+  const managePage = await fetch(baseUrl + "/manage.html");
+  assert.equal(managePage.status, 200);
 });

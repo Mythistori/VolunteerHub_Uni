@@ -9,9 +9,15 @@ const authStatus = document.getElementById("auth-status");
 
 // Where to go after login. Only our own pages are allowed, so a link
 // like login.html?next=https://evil.example can't send users to another site.
-function nextPage() {
+function nextPage(user) {
     const next = new URLSearchParams(location.search).get("next") || "";
-    return /^[a-z_]+\.html(\?id=\d+)?(#[a-z-]+)?$/i.test(next) ? next : "profile.html";
+    if (/^[a-z_]+\.html(\?id=\d+)?(#[a-z-]+)?$/i.test(next) && next !== "login.html") {
+        return next;
+    }
+    if (user && (user.role === "organizer" || user.role === "admin")) {
+        return "manage.html";
+    }
+    return "profile.html";
 }
 
 function showStatus(text, type) {
@@ -61,7 +67,8 @@ loginForm.addEventListener("submit", async (event) => {
     await withButtonDisabled(loginForm.querySelector("button[type=submit]"), async () => {
         try {
             await login(data.get("email").trim(), data.get("password"));
-            location.href = nextPage();
+            const user = await getCurrentUser();
+            location.href = nextPage(user);
         } catch (error) {
             showStatus(error.message, "error");
         }
@@ -86,7 +93,8 @@ registerForm.addEventListener("submit", async (event) => {
 
             // Log in right away with the new account
             await login(email, password);
-            location.href = nextPage();
+            const user = await getCurrentUser();
+            location.href = nextPage(user);
         } catch (error) {
             showStatus(error.message, "error");
         }
@@ -100,5 +108,5 @@ if (new URLSearchParams(location.search).get("expired") === "1") {
 
 // Already logged in? Go straight on.
 getCurrentUser().then((user) => {
-    if (user) location.replace(nextPage());
+    if (user) location.replace(nextPage(user));
 });

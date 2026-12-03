@@ -9,6 +9,7 @@ const categoryFilters = document.getElementById("category-filters");
 const registrationForm = document.getElementById("registration-form");
 const registrationStatus = document.getElementById("registration-status");
 const eventSelect = document.getElementById("event");
+const volunteeringBody = document.getElementById("volunteering-body");
 
 let allEvents = [];
 let activeCategory = "All";
@@ -19,19 +20,69 @@ async function loadEvents() {
     eventsStatus.textContent = "Loading events...";
 
     try {
-        const today = new Date().toISOString().slice(0, 10);
-        const events = await apiGet("/events");
+        const today = getTodayDate();
+        const [events, shifts] = await Promise.all([
+            apiGet("/events"),
+            apiGet("/shifts")
+        ]);
 
         // Only upcoming events are shown on the main page
         allEvents = events.filter((event) => event.date >= today);
 
         renderCategoryButtons();
         renderEvents();
+        renderVolunteeringTable(shifts);
         fillEventSelect();
     } catch (error) {
         eventsStatus.textContent = error.message;
         console.error(error);
     }
+}
+
+function renderVolunteeringTable(shifts) {
+    if (!volunteeringBody) return;
+    volunteeringBody.replaceChildren();
+
+    const eventMap = new Map(allEvents.map((e) => [e.id, e]));
+    const upcomingShifts = shifts.filter((s) => eventMap.has(s.event_id));
+
+    if (upcomingShifts.length === 0) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 4;
+        cell.className = "muted";
+        cell.textContent = "No upcoming volunteer shifts right now.";
+        row.appendChild(cell);
+        volunteeringBody.appendChild(row);
+        return;
+    }
+
+    upcomingShifts.forEach((shift) => {
+        const ev = eventMap.get(shift.event_id);
+        const row = document.createElement("tr");
+
+        const eventCell = document.createElement("th");
+        eventCell.scope = "row";
+        const link = document.createElement("a");
+        link.href = "events.html?id=" + ev.id;
+        link.textContent = ev.title;
+        eventCell.appendChild(link);
+
+        const roleCell = document.createElement("td");
+        roleCell.textContent = shift.role;
+
+        const timeCell = document.createElement("td");
+        timeCell.textContent = formatDate(shift.start_time, "short") + ", " +
+            formatTime(shift.start_time) + "–" + formatTime(shift.end_time);
+
+        const placesCell = document.createElement("td");
+        placesCell.textContent = shift.places_left > 0
+            ? shift.places_left + " of " + shift.capacity + " left"
+            : "Full";
+
+        row.append(eventCell, roleCell, timeCell, placesCell);
+        volunteeringBody.appendChild(row);
+    });
 }
 
 // textContent is used instead of innerHTML so data from the server

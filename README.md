@@ -44,11 +44,12 @@ frontend/              everything the browser loads (the only public folder)
 ├── index.html         events with search and filters, participant registration
 ├── events.html        event details, volunteer shifts, apply
 ├── profile.html       my applications, hours, points (login required)
+├── manage.html        organizer & admin panel (events, shifts, review, attendance)
 ├── login.html         log in / create account
 ├── css/style.css
 └── js/
     ├── api.js         apiFetch, buildApiError, session, shared helpers
-    ├── main.js, event.js, profile.js, login.js
+    ├── main.js, event.js, profile.js, manage.js, login.js
 backend/
 ├── server.js          starts the app
 ├── app.js             Express app: CORS, routes, static frontend, errors

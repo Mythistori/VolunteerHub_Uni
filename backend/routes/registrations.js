@@ -108,11 +108,13 @@ router.post("/registrations", requireAuth, (req, res) => {
       }
     }
 
+    const initialStatus = shift ? "Pending" : "Confirmed";
+
     return db.prepare(`
       INSERT INTO registrations (user_id, full_name, email, event_id, shift_id, application_id,
                                  participation_type, status, message)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending', ?)
-    `).run(user.id, user.name, user.email, event_id, shift_id, applicationId, participation_type, message).lastInsertRowid;
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(user.id, user.name, user.email, event_id, shift_id, applicationId, participation_type, initialStatus, message).lastInsertRowid;
   });
 
   const id = save();
@@ -165,6 +167,18 @@ router.delete("/registrations/:id", requireAuth, (req, res) => {
 });
 
 // --- Organizer of the event or admin: list of applications ---
+const REGISTRATION_DETAILS_SQL = `
+  SELECT r.*, e.title AS event_title,
+         COALESCE(s.role, s.title) AS shift_role, s.start_time, s.end_time,
+         COALESCE(a.checked_in, 0) AS checked_in,
+         COALESCE(a.hours_logged, 0) AS hours_logged,
+         COALESCE(a.points_awarded, 0) AS points_awarded
+  FROM registrations r
+  LEFT JOIN events e ON e.id = r.event_id
+  LEFT JOIN shifts s ON s.id = r.shift_id
+  LEFT JOIN attendances a ON a.application_id = r.application_id
+`;
+
 router.get("/registrations", requireAuth, requireRole("organizer", "admin"), (req, res) => {
   const { event_id } = req.query;
 
@@ -172,7 +186,7 @@ router.get("/registrations", requireAuth, requireRole("organizer", "admin"), (re
     if (req.user.role !== "admin") {
       return res.status(422).json({ detail: "event_id is required." });
     }
-    return res.json(db.prepare("SELECT * FROM registrations ORDER BY created_at DESC").all());
+    return res.json(db.prepare(`${REGISTRATION_DETAILS_SQL} ORDER BY r.created_at DESC`).all());
   }
 
   const event = db.prepare("SELECT * FROM events WHERE id = ?").get(event_id);
@@ -181,7 +195,15 @@ router.get("/registrations", requireAuth, requireRole("organizer", "admin"), (re
     return res.status(403).json({ detail: "Forbidden" });
   }
 
-  res.json(db.prepare("SELECT * FROM registrations WHERE event_id = ? ORDER BY created_at DESC").all(event_id));
+  res.json(db.prepare(`${REGISTRATION_DETAILS_SQL} WHERE r.event_id = ? ORDER BY r.created_at DESC`).all(event_id));
+});
+
+// --- Organizer or admin: events I can manage ---
+router.get("/me/events", requireAuth, requireRole("organizer", "admin"), (req, res) => {
+  if (req.user.role === "admin") {
+    return res.json(db.prepare("SELECT * FROM events ORDER BY id ASC").all());
+  }
+  res.json(db.prepare("SELECT * FROM events WHERE organizer_id = ? ORDER BY id ASC").all(req.user.id));
 });
 
 export default router;

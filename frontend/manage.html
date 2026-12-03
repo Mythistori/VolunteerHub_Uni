@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Events | Volunteer Hub</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js" defer></script>
+    <script src="js/manage.js" defer></script>
+</head>
+<body>
+    <header id="top">
+        <p><strong>Volunteer Hub</strong></p>
+        <p>SDU events and volunteering opportunities</p>
+
+        <nav>
+            <ul>
+                <li><a href="index.html">Home</a></li>
+                <li><a href="index.html#events">Events</a></li>
+                <li><a href="profile.html">My profile</a></li>
+                <li id="nav-auth" class="nav-auth"></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <p id="manage-status" class="events-status" role="status">Loading management panel...</p>
+
+        <div id="manage-content" hidden>
+            <section>
+                <h1 id="manage-heading">Event Management</h1>
+                <p class="muted">Create events, add volunteer shifts, review student applications, and record attendance hours.</p>
+            </section>
+
+            <!-- Shown only for admin role -->
+            <section id="admin-stats" class="stats-grid" aria-label="Platform statistics" hidden>
+                <div class="stat">
+                    <span class="stat-value" id="admin-events">0</span>
+                    <span class="stat-label">Active events</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-value" id="admin-pending">0</span>
+                    <span class="stat-label">Pending applications</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-value" id="admin-volunteers">0</span>
+                    <span class="stat-label">Checked-in volunteers</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-value" id="admin-hours">0</span>
+                    <span class="stat-label">Total hours logged</span>
+                </div>
+            </section>
+
+            <!-- 1. Manage existing events, shifts, and applications -->
+            <section>
+                <h2>1. Select an event to manage</h2>
+
+                <div class="manage-toolbar">
+                    <label for="manage-event-select" class="visually-hidden">Select event</label>
+                    <select id="manage-event-select"></select>
+                    <button type="button" id="delete-event-btn" class="btn-danger btn-small">Delete event</button>
+                </div>
+                <p id="event-manage-msg" class="form-status" role="status"></p>
+
+                <div id="selected-event-panel" hidden>
+                    <h3>Volunteer shifts for this event</h3>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Role</th>
+                                    <th scope="col">Start</th>
+                                    <th scope="col">End</th>
+                                    <th scope="col">Capacity</th>
+                                    <th scope="col">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="manage-shifts-body"></tbody>
+                        </table>
+                    </div>
+
+                    <form id="add-shift-form">
+                        <fieldset>
+                            <legend>Add a shift</legend>
+                            <div class="form-grid">
+                                <label>
+                                    Role / Title:
+                                    <input type="text" name="title" placeholder="e.g. Guest Support" required>
+                                </label>
+                                <label>
+                                    Start time:
+                                    <input type="datetime-local" name="start_time" required>
+                                </label>
+                                <label>
+                                    End time:
+                                    <input type="datetime-local" name="end_time" required>
+                                </label>
+                                <label>
+                                    Capacity:
+                                    <input type="number" name="capacity" value="10" min="1" max="1000" required>
+                                </label>
+                            </div>
+                            <button type="submit" class="btn-small">Add shift</button>
+                            <p id="shift-form-status" class="form-status" role="status"></p>
+                        </fieldset>
+                    </form>
+
+                    <h3 style="margin-top: 24px;">Applications &amp; attendance</h3>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Type / Shift</th>
+                                    <th scope="col">Message</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="manage-apps-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. Create a new event -->
+            <section>
+                <h2>2. Create a new event</h2>
+                <form id="create-event-form">
+                    <div class="form-grid">
+                        <label>
+                            Event title:
+                            <input type="text" name="title" maxlength="200" required>
+                        </label>
+                        <label>
+                            Category:
+                            <select name="category" required>
+                                <option value="Charity">Charity</option>
+                                <option value="Technology">Technology</option>
+                                <option value="Ecology">Ecology</option>
+                                <option value="Education">Education</option>
+                            </select>
+                        </label>
+                        <label>
+                            Location:
+                            <input type="text" name="location" maxlength="200" required>
+                        </label>
+                        <label>
+                            Event date:
+                            <input type="date" name="date" required>
+                        </label>
+                        <label>
+                            Capacity:
+                            <input type="number" name="capacity" value="30" min="1" max="10000" required>
+                        </label>
+                        <label>
+                            Social GPA points:
+                            <input type="number" name="points" value="5" min="0" max="100" required>
+                        </label>
+                    </div>
+                    <p>
+                        <label for="new-event-desc">Description:</label>
+                        <textarea id="new-event-desc" name="description" rows="3" required></textarea>
+                    </p>
+                    <button type="submit">Create event</button>
+                    <p id="create-event-status" class="form-status" role="status"></p>
+                </form>
+            </section>
+        </div>
+    </main>
+
+    <footer>
+        <p>Volunteer Hub - Web Programming Fundamentals student project.</p>
+        <p>This is a student prototype, not an official SDU service.</p>
+        <p><a href="#top">Back to top</a></p>
+    </footer>
+</body>
+</html>

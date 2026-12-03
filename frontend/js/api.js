@@ -118,6 +118,13 @@ async function renderAuthNav() {
         link.textContent = "Log in";
         slot.appendChild(link);
     } else {
+        if (user.role === "organizer" || user.role === "admin") {
+            const manageLink = document.createElement("a");
+            manageLink.href = "manage.html";
+            manageLink.textContent = user.role === "admin" ? "Admin panel" : "Manage events";
+            slot.appendChild(manageLink);
+        }
+
         const name = document.createElement("a");
         name.href = "profile.html";
         name.textContent = user.name;
@@ -150,6 +157,15 @@ function showSessionEndedNotice() {
 }
 
 /* ---------- Formatting ---------- */
+// Local YYYY-MM-DD date (avoids UTC 5-hour shift in Almaty)
+function getTodayDate() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
 function formatDate(isoDate, month = "long") {
     const date = new Date(isoDate);
     if (isNaN(date)) return "To be announced";

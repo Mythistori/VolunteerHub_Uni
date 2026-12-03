@@ -46,6 +46,11 @@ function renderProfile(user, applications) {
     document.getElementById("profile-role").textContent = user.role;
     document.getElementById("profile-avatar").textContent = user.name.trim().charAt(0).toUpperCase();
 
+    const manageBtn = document.getElementById("manage-panel-btn");
+    if (manageBtn && (user.role === "organizer" || user.role === "admin")) {
+        manageBtn.hidden = false;
+    }
+
     const completed = applications.filter(isCompleted);
     const totalHours = completed.reduce((sum, a) => sum + a.hours_logged, 0);
     const totalPoints = completed.reduce((sum, a) => sum + a.points_awarded, 0);
@@ -110,7 +115,9 @@ function renderApplications(applications) {
         statusCell.appendChild(badge);
 
         const actionCell = document.createElement("td");
-        if (a.status === "Pending") {
+        const canCancel = a.status === "Pending" ||
+            (a.status === "Confirmed" && a.event_date >= getTodayDate());
+        if (canCancel) {
             const cancel = document.createElement("button");
             cancel.type = "button";
             cancel.className = "link-btn";

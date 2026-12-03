@@ -9,11 +9,17 @@ router.get("/shifts/:shiftId/applications", requireAuth, (req, res) => {
   if (!shift) return res.status(404).json({ detail: "Shift not found" });
 
   const event = db.prepare("SELECT * FROM events WHERE id = ?").get(shift.event_id);
+  if (!event) return res.status(404).json({ detail: "Event not found" });
   if (!isEventOwnerOrAdmin(event, req.user)) {
     return res.status(403).json({ detail: "Forbidden" });
   }
 
-  const apps = db.prepare("SELECT * FROM applications WHERE shift_id = ?").all(req.params.shiftId);
+  const apps = db.prepare(`
+    SELECT a.*, u.name AS volunteer_name, u.email AS volunteer_email
+    FROM applications a
+    LEFT JOIN users u ON u.id = a.volunteer_id
+    WHERE a.shift_id = ?
+  `).all(req.params.shiftId);
   res.json(apps);
 });
 
@@ -27,7 +33,9 @@ router.patch("/applications/:id/review", requireAuth, (req, res) => {
   if (!application) return res.status(404).json({ detail: "Application not found" });
 
   const shift = db.prepare("SELECT * FROM shifts WHERE id = ?").get(application.shift_id);
+  if (!shift) return res.status(404).json({ detail: "Shift not found" });
   const event = db.prepare("SELECT * FROM events WHERE id = ?").get(shift.event_id);
+  if (!event) return res.status(404).json({ detail: "Event not found" });
 
   if (!isEventOwnerOrAdmin(event, req.user)) {
     return res.status(403).json({ detail: "Forbidden" });

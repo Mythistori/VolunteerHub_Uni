@@ -4,7 +4,7 @@
   "private": true,
   "description": "Volunteer Hub: SDU events and volunteering. Frontend in frontend/, API in backend/.",
   "scripts": {
-    "setup": "npm --prefix backend install",
+    "setup": "cd backend && npm install",
     "start": "npm --prefix backend start",
     "dev": "npm --prefix backend run dev",
     "seed": "npm --prefix backend run seed",
